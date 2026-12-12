@@ -1,0 +1,40 @@
+# Original forensic evidence
+*.pcap
+*.pcapng
+*.evtx
+*.log
+*.json
+*.mem
+*.raw
+*.dd
+*.E01
+
+# Archives and potentially malicious files
+*.zip
+*.7z
+*.rar
+*.exe
+*.dll
+*.bin
+
+# Sensitive information
+*.env
+*.pem
+*.key
+credentials.txt
+
+# Private investigation materials
+evidence/
+working/
+private/
+notes/
+unredacted/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor settings
+.vscode/
+.idea/
