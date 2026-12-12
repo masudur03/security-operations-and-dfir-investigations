@@ -1,5 +1,4 @@
-# INV-001 — Meerkat: Web Application Compromise & SSH Persistence
-
+# INV-001 — Hack The Box Meerkat | Web Application Compromise & SSH Persistence
 ## Investigation Overview
 
 Investigated a suspected compromise of Forela's business management platform through IDS alert analysis, network traffic analysis, and open-source intelligence (OSINT).
