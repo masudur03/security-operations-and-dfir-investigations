@@ -1,261 +1,234 @@
-# INV-002 | Knock Knock — Network Forensics & OSINT
+# INV-002 — Hack The Box Knock Knock | Network Forensics, Credential Exposure & Ransomware Investigation
 
-## Executive Summary
+## Investigation Overview
 
-This investigation examines a simulated compromise of Forela's internet-exposed development server in the Hack The Box Knock Knock Sherlock. Analysis of the supplied packet capture revealed network reconnaissance, FTP password spraying, successful authentication, sensitive file transfers, and access to a protected FTP service. Recovered artifacts led to a public Git repository containing historical SSH credentials. Subsequent encrypted SSH traffic and the recovery of a GonnaCry ransomware archive indicated potential further compromise.
+Investigated the simulated compromise of Forela's internet-exposed development server through network traffic analysis, artifact recovery, and open-source intelligence (OSINT).
 
-The investigation combined packet analysis, file recovery, filesystem reconstruction, OSINT, and static malware identification. Successful FTP access and sensitive file transfers were confirmed; SSH authentication, ransomware execution, and file encryption could not be independently verified from the available evidence.
+The investigation identified TCP port scanning, FTP password spraying, unauthorized authentication, access to a protected FTP service, and sensitive file transfers. Historical Git commits revealed exposed SSH credentials, while subsequent network traffic contained a GonnaCry ransomware archive.
 
-| Investigation details | Value |
+| Case Information | Details |
 |---|---|
-| Platform | Hack The Box Sherlock — Knock Knock |
-| Incident date | March 21, 2023 (UTC) |
-| Evidence | `Capture.pcap` and recovered artifacts |
+| Platform | Hack The Box — Knock Knock |
+| Category | Network Forensics |
+| Incident Date | March 21, 2023 |
+| Severity Assessment | High |
+| Analyst | Masudur Rahman |
 | Tools | Wireshark, TShark, Linux command-line utilities, GitHub, LibreOffice |
-| Focus | Network forensics, credential exposure, OSINT, malware identification |
-| Status | Investigation completed |
 
-## Investigation Methodology
+## Evidence Sources
 
-### 1. Reconnaissance and service discovery
+- `Capture.pcap` — Network packet capture
+- Recovered FTP and HTTP objects — Configuration files, internal documents, and malware archive
+- GitHub — Historical source code associated with the simulated environment
 
-I began by reviewing IPv4 conversation statistics in Wireshark. One conversation stood out: `3.109.209.43` communicated with `172.31.39.46` across 134,231 total packets, with 65,740 packets visible under the active filter.
+## Technical Investigation
 
-Filtering on the suspicious IP revealed rapid, sequential TCP SYN requests and RST/ACK responses, consistent with port scanning. The earliest observed scan packet was frame 76081 at 10:42:23 UTC. I then isolated SYN/ACK responses from the victim to identify open ports during the initial scan.
+### 1. Network Reconnaissance
 
-```wireshark
-ip.addr == 3.109.209.43
-```
+Reviewed IPv4 conversation statistics in Wireshark and identified unusually high traffic volume between `3.109.209.43` and `172.31.39.46`.
 
-```wireshark
-ip.dst == 3.109.209.43 && ip.src == 172.31.39.46 && tcp.flags.syn == 1 && tcp.flags.ack == 1
-```
+![Anomalous Network Conversation](screenshots/01-anomalous-network-conversation.png)
 
-**Open TCP ports identified:** 21, 22, 3306, 6379, and 8086.
+Sequential TCP SYN requests and RST/ACK responses indicated port scanning. Examining SYN/ACK responses during the initial scan identified five open TCP ports: 21, 22, 3306, 6379, and 8086.
 
-![Anomalous IPv4 conversation](screenshots/01-anomalous-network-conversation.png)
-![Open ports identified through SYN/ACK responses](screenshots/03-open-port-enumeration.png)
+![Sequential Port Scan](screenshots/02-sequential-port-scan.png)
+![Open Port Enumeration](screenshots/03-open-port-enumeration.png)
 
-<details>
-<summary>Additional reconnaissance evidence</summary>
+The earliest observed scan packet was frame 76081 at 10:42:23 UTC.
 
-![Sequential TCP port scan](screenshots/02-sequential-port-scan.png)
-![Initial scan timestamp](screenshots/04-attack-start-timestamp.png)
+![Attack Start Timestamp](screenshots/04-attack-start-timestamp.png)
 
-</details>
+### 2. FTP Password Spraying and Successful Authentication
 
-### 2. FTP credential attack and initial access
+Examined FTP traffic associated with the suspicious source and identified repeated password patterns across multiple user accounts, consistent with password spraying.
 
-I filtered FTP traffic originating from the suspicious IP and observed repeated seasonal password attempts against `alonzo.spire` and `tony.shephard`. The repeated password patterns across accounts were consistent with password spraying.
+![FTP Password Spraying — First Account](screenshots/05a-ftp-password-spraying.png)
+![FTP Password Spraying — Second Account](screenshots/05b-ftp-password-spraying.png)
+
+Filtered FTP responses to distinguish successful authentication from failed attempts.
 
 ```wireshark
-ip.src == 3.109.209.43 && ftp
+ftp.response.code == 230
 ```
 
-To distinguish attempts from successful access, I filtered for FTP response code `230`. Two successful logins appeared at 10:50:20 and 10:51:04 UTC. Following TCP stream 77842 confirmed successful authentication as `tony.shephard` on a vsFTPd 3.0.5 service.
+Two successful logins were observed at 10:50:20 and 10:51:04 UTC. FTP stream analysis confirmed unauthorized access to the development server.
+
+![Successful FTP Logins](screenshots/06-successful-ftp-logins.png)
+![Compromised FTP Account](screenshots/07-compromised-ftp-account.png)
+
+### 3. FTP Artifact Recovery
+
+Identified file retrieval commands followed by successful transfer responses. Recovered `.backup` and `fetch.sh` using Wireshark's FTP-DATA object export feature.
+
+![FTP File Retrieval](screenshots/08-ftp-file-retrieval.png)
+![FTP Object Recovery](screenshots/09-ftp-object-recovery.png)
+
+Analysis of the recovered files revealed a protected FTP service configuration and hardcoded credentials. These findings provided the next investigative lead and established additional credential exposure.
+
+![Recovered Configuration Analysis](screenshots/10-recovered-configuration-analysis.png)
+
+### 4. Protected FTP Service Access
+
+Correlated the recovered configuration with subsequent network traffic. A matching port-knocking pattern was observed at 10:58:50 UTC, followed by communication with a previously protected FTP service.
+
+![Port Knocking Evidence](screenshots/11-port-knocking-evidence.png)
+![Protected FTP Authentication](screenshots/12-protected-ftp-authentication.png)
+
+Used Wireshark's Decode As feature to interpret the nonstandard service traffic as FTP, allowing application-layer commands and responses to be examined.
+
+![Nonstandard FTP Protocol Decoding](screenshots/13-nonstandard-ftp-protocol-decoding.png)
+
+### 5. Sensitive File Retrieval and Artifact Analysis
+
+Examined file retrieval commands and server responses to distinguish completed transfers from failed access attempts.
 
 ```wireshark
-ip.dst == 3.109.209.43 && ftp.response.code == 230
+ftp.request.command == "RETR" || ftp.response.code == 226 || ftp.response.code == 550
 ```
 
-![Successful FTP authentication responses](screenshots/06-successful-ftp-logins.png)
+![Sensitive File Retrieval](screenshots/14-sensitive-file-exfiltration.png)
+![Protected FTP Object Recovery](screenshots/15-protected-ftp-object-recovery.png)
 
-<details>
-<summary>Credential attack and session evidence</summary>
-
-![Password attempts against Alonzo](screenshots/05a-ftp-password-spraying.png)
-![Password attempts against Tony](screenshots/05b-ftp-password-spraying.png)
-![Successful Tony FTP session](screenshots/07-compromised-ftp-account.png)
-
-</details>
-
-### 3. FTP artifact recovery and configuration analysis
-
-The reconstructed FTP session revealed `RETR` commands for `.backup` and `fetch.sh`, followed by `226 Transfer complete` responses. Using **File → Export Objects → FTP-DATA**, I recovered both files for offline analysis.
-
-```wireshark
-ip.addr == 3.109.209.43 && ftp-data
-```
-
-| Artifact | Finding |
+| Recovered Artifact | Finding |
 |---|---|
-| `.backup` | Port-knocking configuration, firewall access rule, and hardcoded FTP credentials |
-| `fetch.sh` | Database connection information and hardcoded database credentials |
+| `.archived.sql` | Stored cloud account information and credentials |
+| `Tasks to get Done.docx` | Internal business and hiring deadlines |
+| `reminder.txt` | Executive travel and business information |
+| `/etc/passwd` | Local Linux account information |
+| `.reminder` | Reference to a potential source code leak |
 
-The backup configuration provided the next investigative lead: a protected FTP service on TCP port 24456. The database credentials represented additional exposure, but database compromise was not established.
+Retrieval of `/etc/shadow` failed. Cloud account compromise was not established.
 
-![Recovered FTP objects](screenshots/09-ftp-object-recovery.png)
-![Recovered configuration and script analysis](screenshots/10-recovered-configuration-analysis.png)
+![Cloud Credential Exposure](screenshots/16-aws-credential-exposure.png)
+![Sensitive Business Document](screenshots/17-sensitive-business-document.png)
+![Internal Business Information](screenshots/18-internal-business-information.png)
 
-<details>
-<summary>FTP transfer evidence</summary>
+### 6. Filesystem Analysis and OSINT
 
-![FTP retrieval and completion responses](screenshots/08-ftp-file-retrieval.png)
+Analysis of the recovered Linux account file identified a local account associated with subsequent credential exposure. FTP directory navigation and retrieval commands were used to reconstruct the location of a hidden reminder.
 
-</details>
+![Linux Account Enumeration](screenshots/19-linux-account-enumeration.png)
+![Filesystem Path Reconstruction](screenshots/20-filesystem-path-reconstruction.png)
 
-### 4. Port knocking and protected FTP access
+The reminder referenced a potential GitHub information leak. Investigation of the lab-associated source code established that sensitive authentication information remained exposed in historical commits, despite being removed from the current version.
 
-I correlated the recovered configuration with subsequent TCP SYN traffic. At 10:58:50 UTC, the attacker sent packets matching the configured knock sequence in the correct order and within the configured timeout. This differed from the earlier sequential scan.
+![GitHub Leak Discovery](screenshots/21-github-leak-discovery.png)
+![Historical Credential Exposure](screenshots/22-git-history-credential-exposure.png)
 
-A subsequent connection to TCP port 24456 was observed. Following stream 77913 confirmed successful FTP authentication as `abdullah.yasin`, using credentials consistent with the recovered backup file.
+### 7. SSH Communication
 
-Because FTP was running on a nonstandard port, I used Wireshark's **Decode As** feature to interpret TCP port 24456 as FTP. This made the commands, responses, and additional file transfers available for analysis.
-
-![Port-knocking traffic correlation](screenshots/11-port-knocking-evidence.png)
-![Protected FTP authentication](screenshots/12-protected-ftp-authentication.png)
-
-<details>
-<summary>Protocol decoding evidence</summary>
-
-![Manual FTP protocol decoding](screenshots/13-nonstandard-ftp-protocol-decoding.png)
-
-</details>
-
-### 5. Sensitive data exposure and filesystem analysis
-
-I isolated retrieval commands and transfer responses in the protected FTP session to determine which files were accessed and which attempts failed.
-
-```wireshark
-tcp.stream == 77913 && (ftp.request.command == "RETR" || ftp.response.code == 226 || ftp.response.code == 550)
-```
-
-![Sensitive file retrieval and failed access attempts](screenshots/14-sensitive-file-exfiltration.png)
-
-| Recovered artifact | Security significance |
-|---|---|
-| `.archived.sql` | AWS account identifiers and stored passwords |
-| `Tasks to get Done.docx` | Internal project and hiring deadlines |
-| `reminder.txt` | Internal business expansion and executive travel information |
-| `/etc/passwd` | Local account and login shell information |
-| `whoami` | Retrieved Linux executable; execution not established |
-| `.reminder` | Reference to a potential GitHub information leak |
-
-The attacker also attempted to retrieve `/etc/shadow`, but the server returned `550 Failed to open file`. This was recorded as a failed attempt, not successful credential extraction.
-
-Inspecting the recovered `/etc/passwd` file identified the local account `cyberjunkie`. Reviewing FTP directory navigation and retrieval commands established the location of the hidden reminder as `/opt/reminders/.reminder`.
-
-<details>
-<summary>Recovered artifacts and filesystem evidence</summary>
-
-![Recovered protected FTP objects](screenshots/15-protected-ftp-object-recovery.png)
-![SQL archive containing sensitive account information](screenshots/16-aws-credential-exposure.png)
-![Recovered internal business document](screenshots/17-sensitive-business-document.png)
-![Recovered internal business reminder](screenshots/18-internal-business-information.png)
-![Linux account enumeration](screenshots/19-linux-account-enumeration.png)
-![FTP directory path reconstruction](screenshots/20-filesystem-path-reconstruction.png)
-
-</details>
-
-### 6. OSINT and historical credential exposure
-
-The recovered `.reminder` file referenced sensitive information potentially leaked through GitHub. I investigated the scenario-associated `forela-dev` repository and identified an Ansible playbook, `internal-dev.yaml`, referencing the same `cyberjunkie` account found in `/etc/passwd`.
-
-The current file referenced an SSH password variable but did not contain its value. Reviewing historical commits revealed that a hardcoded password had previously been removed from the playbook but remained visible in Git history.
-
-![Recovered reminder referencing a GitHub leak](screenshots/21-github-leak-discovery.png)
-![Historical commit demonstrating credential exposure](screenshots/22-git-history-credential-exposure.png)
-
-I returned to the PCAP and filtered for SSH traffic associated with the attacker.
+Returned to the packet capture to correlate the credential exposure with subsequent SSH activity.
 
 ```wireshark
 ip.addr == 3.109.209.43 && ssh
 ```
 
-At 11:25:42 UTC, the client and server exchanged OpenSSH banners and negotiated an encrypted SSH session. Subsequent encrypted traffic was consistent with continued communication. The exposed credential provides a plausible explanation for access, but the encrypted capture does not independently establish successful authentication or the password used.
+Identified SSH negotiation at 11:25:42 UTC, followed by encrypted communication. The historical credential exposure provides a plausible explanation for subsequent access, but successful authentication and the credential used could not be independently verified.
 
-![Subsequent SSH negotiation and encrypted communication](screenshots/23-ssh-session-identification.png)
+![SSH Session Identification](screenshots/23-ssh-session-identification.png)
 
-### 7. Ransomware delivery and identification
+### 8. Ransomware Delivery and Identification
 
-To investigate activity following SSH negotiation, I examined outbound HTTP requests from the victim. Frame 213543 contained a GET request for `Ransomware2_server.zip` to `13.233.179.35`, using the user agent `Wget/1.21.2`.
+Examined outbound HTTP requests from the affected server following the SSH activity.
 
 ```wireshark
 ip.src == 172.31.39.46 && http.request.method == "GET"
 ```
 
-The HTTP request details identified the download source. Because following the HTTP stream caused Wireshark to crash, I switched to TShark to recover HTTP objects directly from the capture.
+Identified a request for a suspicious ZIP archive associated with ransomware delivery.
 
-```bash
-tshark -r Capture.pcap --export-objects http,http-objects -q
+![Ransomware Download Request](screenshots/24-ransomware-download-request.png)
+![HTTP Request Analysis](screenshots/25-ransomware-http-request-analysis.png)
+
+When Wireshark became unstable during HTTP stream analysis, TShark was used to recover HTTP objects from the capture.
+
+![HTTP Artifact Recovery](screenshots/26-http-artifact-recovery.png)
+
+Inspection of the recovered archive's README identified **GonnaCry**, a Linux ransomware project. The archive was analyzed without executing its contents. Ransomware execution and file encryption were not established.
+
+![GonnaCry Ransomware Identification](screenshots/27-gonnacry-ransomware-identification.png)
+
+## Attack Chain
+
+```mermaid
+flowchart TD
+    A[TCP Port Scanning] --> B[FTP Password Spraying]
+    B --> C[Unauthorized FTP Access]
+    C --> D[Configuration and Credential Exposure]
+    D --> E[Protected FTP Access]
+    E --> F[Sensitive File Retrieval]
+    F --> G[Historical Credential Exposure]
+    G -. Suspected relationship .-> H[Subsequent SSH Communication]
+    H -. Temporal association .-> I[Ransomware Archive Transfer]
 ```
 
-Examining the recovered ZIP archive's README identified **GonnaCry**, a Linux ransomware project. This established the identity of the recovered archive without relying on its filename alone. The evidence does not establish that ransomware was executed or that files were encrypted.
-
-![Ransomware archive request](screenshots/24-ransomware-download-request.png)
-![GonnaCry identified from the recovered archive README](screenshots/27-gonnacry-ransomware-identification.png)
-
-<details>
-<summary>HTTP request details and recovery methodology</summary>
-
-![HTTP request metadata](screenshots/25-ransomware-http-request-analysis.png)
-![TShark HTTP object recovery](screenshots/26-http-artifact-recovery.png)
-
-</details>
+Dashed connections represent inferred relationships rather than verified causation.
 
 ## Incident Timeline
 
 All timestamps are UTC on March 21, 2023.
 
-| Time | Observed activity |
+| Time | Activity |
 |---|---|
 | 10:42:23 | Initial TCP port scan |
-| 10:49:44 | FTP password attempts observed |
-| 10:50:20–10:51:04 | Two successful FTP logins |
-| 10:52:03–10:55:13 | `.backup` and `fetch.sh` transferred |
-| 10:58:50 | Configured port-knocking sequence observed |
+| 10:50:20–10:51:04 | Successful FTP logins |
+| 10:52:03–10:55:13 | Configuration and script files transferred |
+| 10:58:50 | Port-knocking activity observed |
 | 10:59:57 | Protected FTP session initiated |
-| 11:02:07–11:02:23 | SQL archive and internal documents retrieved |
-| 11:03:18 | `/etc/passwd` retrieved |
-| 11:03:30 | `/etc/shadow` retrieval failed |
-| 11:05:58 | Hidden `.reminder` file retrieved |
-| 11:25:42 | SSH negotiation observed |
-| After SSH negotiation | Ransomware archive requested and recovered from HTTP traffic |
+| Following protected FTP access | Sensitive documents and Linux account information retrieved |
+| 11:25:42 | Subsequent SSH negotiation observed |
+| After SSH negotiation | Ransomware archive requested and recovered |
 
-## Key Indicators and Artifacts
+## Indicators of Compromise
 
 | Type | Indicator | Context |
 |---|---|---|
-| IP address | `3.109.209[.]43` | Source of observed attack activity |
-| IP address | `172.31.39.46` | Affected development server |
-| IP address | `13.233.179[.]35` | Ransomware archive download source |
-| TCP port | `24456` | Protected FTP service |
-| Account | `cyberjunkie` | Local account associated with historical SSH credential exposure |
-| File | `Ransomware2_server.zip` | Recovered ransomware archive |
-| Malware | GonnaCry | Identified through archive documentation |
-| User agent | `Wget/1.21.2` | Associated HTTP request |
+| IPv4 | `3.109.209[.]43` | Source of observed attack traffic |
+| IPv4 | `172.31.39.46` | Affected development server |
+| IPv4 | `13.233.179[.]35` | Archive download source |
+| Filename | `Ransomware2_server.zip` | Recovered archive |
+| Malware | GonnaCry | Identified from archive documentation |
+| User-Agent | `Wget/1.21.2` | Associated HTTP request |
 
-These indicators are specific to the historical lab capture and are not assertions about current ownership or reputation of the IP addresses.
+External addresses are historical, contextual indicators and are not inherently malicious.
 
 ## MITRE ATT&CK Mapping
 
-| Technique | Observed behavior |
+| Tactic | Technique | ID |
+|---|---|---|
+| Discovery | Network Service Discovery | T1046 |
+| Credential Access | Password Spraying | T1110.003 |
+| Initial Access | Valid Accounts | T1078 |
+| Credential Access | Credentials In Files | T1552.001 |
+| Discovery | File and Directory Discovery | T1083 |
+| Collection | Data from Local System | T1005 |
+| Command and Control | Ingress Tool Transfer | T1105 |
+
+Mappings describe observed activity or behavior consistent with the technique. SSH authentication and ransomware execution were not independently confirmed.
+
+## Remediation Recommendations
+
+- Isolate the affected server and preserve forensic evidence.
+- Rotate exposed FTP, SSH, database, and cloud credentials.
+- Replace plaintext FTP with secure file transfer and restrict administrative access.
+- Remediate exposed secrets in source control and implement secret scanning.
+- Review SSH authentication, cloud audit, and endpoint logs to establish the full impact.
+
+## Detection Opportunities
+
+| Detection | Data Source |
 |---|---|
-| T1046 — Network Service Discovery | TCP port scanning and service discovery |
-| T1110.003 — Password Spraying | Repeated password patterns across FTP accounts |
-| T1078 — Valid Accounts | Successful FTP authentication using valid credentials |
-| T1552.001 — Credentials In Files | Plaintext credentials in recovered files and historical source code |
-| T1083 — File and Directory Discovery | FTP directory navigation and listings |
-| T1005 — Data from Local System | Retrieval of local files and internal documents |
-| T1105 — Ingress Tool Transfer | HTTP transfer of the ransomware archive |
-
-SSH remote access is a suspected follow-on activity rather than independently confirmed authenticated access. Data encryption (T1486) is not mapped as observed behavior because execution and encryption were not established.
-
-## Impact and Recommendations
-
-Confirmed impact includes unauthorized FTP access and exposure of configuration files, credentials, local account information, and internal business documents. Potential additional impact includes SSH compromise, cloud account abuse, and ransomware execution; these require further evidence.
-
-Recommended actions for the simulated incident:
-
-- Isolate the affected server and preserve network, authentication, and endpoint evidence.
-- Rotate exposed FTP, SSH, database, and cloud credentials; revoke affected keys and sessions as appropriate.
-- Remove unnecessary public services and replace plaintext FTP with appropriately secured file transfer.
-- Restrict administrative access through network segmentation and strong authentication rather than relying on port knocking alone.
-- Review Git history, remediate exposed secrets, and implement secret scanning and secure credential storage.
-- Investigate SSH authentication logs, endpoint process activity, file changes, cloud audit logs, and outbound traffic to establish the full impact.
+| Sequential connection attempts across numerous ports | Firewall / IDS logs |
+| Repeated FTP login failures followed by success | FTP authentication logs |
+| Unexpected access to restricted services | Firewall / network logs |
+| Sensitive file retrieval from unusual external sources | FTP transfer logs |
+| Unusual SSH activity following credential exposure | SSH authentication logs |
+| Suspicious outbound archive downloads | Proxy / IDS / EDR telemetry |
 
 ## Conclusion
 
-This investigation demonstrated how network evidence and recovered artifacts can be correlated to reconstruct a multi-stage incident. The most valuable investigative lesson was recognizing the limits of encrypted traffic analysis and using independent OSINT evidence to investigate credential exposure. Switching from Wireshark to TShark also allowed artifact recovery to continue when the graphical interface became unstable.
+Correlation of network traffic, recovered files, and historical source code established unauthorized FTP access and significant sensitive data exposure. The investigation also identified subsequent SSH communication and ransomware delivery, although limited endpoint visibility prevented confirmation of authenticated SSH access, malware execution, or encryption.
 
-*This report documents an authorized, simulated Hack The Box investigation for educational and portfolio purposes. Sensitive values should be redacted in public evidence images; raw credentials and malware artifacts are not included in this report.*
+---
+
+*This investigation was conducted in an authorized Hack The Box simulated environment for defensive security training and professional development. Public evidence images should have sensitive credentials and direct malware download locations redacted.*
