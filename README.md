@@ -68,6 +68,3 @@ All investigations are conducted using authorized cybersecurity training environ
 ## Author
 
 **Masudur Rahman**  
-B.S. Cybersecurity and Information Assurance — Western Governors University (in progress)
-
-Focused on security operations, threat detection, incident response, and digital forensics.
