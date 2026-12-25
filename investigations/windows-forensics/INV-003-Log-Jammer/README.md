@@ -6,7 +6,7 @@ This investigation examines suspicious activity on a Windows workstation using f
 
 The objective was to reconstruct the available activity, correlate events across multiple log sources, and document evidence of potential discovery, firewall modification, scheduled task creation, and log clearing.
 
-This case also serves as a practical demonstration of **EvTrace**, a Windows event log investigation tool I developed with AI-assisted development to streamline offline EVTX triage, evidence correlation, and incident reporting.
+The investigation was conducted using **EvTrace**, a Windows event log investigation tool developed by Masudur Rahman with AI assistance.
 
 ![EvTrace investigation findings](screenshots/25-investigation-findings.png)
 
@@ -48,7 +48,7 @@ EvTrace's native investigative leads provided starting points for triage. Each r
 
 ## Investigation Walkthrough
 
-The questions below follow the original Sherlock assessment. Related tasks are grouped where the same event answers multiple questions. The investigation was conducted in EvTrace by selecting relevant event IDs, applying search filters, inspecting original fields, and pivoting between evidence sources.
+Related Sherlock questions are grouped by their supporting evidence. Each section documents the search criteria, relevant event fields, analysis, and answers.
 
 All event timestamps below are in UTC on March 27, 2023 unless otherwise stated.
 
@@ -58,9 +58,7 @@ All event timestamps below are in UTC on March 27, 2023 unless otherwise stated.
 
 **Investigative approach**
 
-I began by looking for authentication activity associated with the account rather than searching every Security event individually.
-
-In EvTrace Explorer, I applied the following filters:
+Authentication events associated with CyberJunkie were identified using the following Explorer filters:
 
 | Filter | Value |
 | --- | --- |
@@ -71,9 +69,9 @@ In EvTrace Explorer, I applied the following filters:
 
 ![Authentication event search](screenshots/03-authentication-search.png)
 
-The search returned six events, including successful logons and explicit credential usage. I focused on Event ID 4624 and examined the earliest retained successful logon for the account.
+The search returned six authentication events. Event ID 4624 identified the earliest retained successful logon for the account.
 
-![Original successful logon fields](screenshots/04-successful-logon-evidence.png)
+<img src="screenshots/04-successful-logon-evidence.png" alt="Original successful logon fields" width="660">
 
 The relevant event (Security record **13058**) recorded:
 
@@ -85,7 +83,7 @@ The relevant event (Security record **13058**) recorded:
 | IpAddress | `127.0.0.1` |
 | TargetLogonId | `0x25f28` |
 
-I retained the username and logon ID for later correlation. This was the earliest successful logon visible in the supplied Security log, not necessarily the account's first-ever logon.
+The username and logon ID provided identifiers for subsequent correlation. This was the earliest successful logon in the supplied Security log.
 
 **Answer:** `27/03/2023 14:37:09`
 
@@ -97,19 +95,15 @@ I retained the username and logon ID for later correlation. This was the earlies
 
 **Investigative approach**
 
-I initially searched the Windows Firewall log for the username `cyberjunkie`. This returned earlier Firefox-related rules dated March 23, rather than the activity of interest on March 27.
-
-Reviewing a firewall record showed that the modifying user was represented by a SID. A username-only search could therefore miss relevant records.
-
-I returned to the successful logon event from Task 1 and located its `TargetUserSid` field:
+Firewall rule creation was investigated using Event ID 2004 and the account SID, obtained from the `TargetUserSid` field of the successful logon in Task 1:
 
 ```text
 S-1-5-21-3393683511-3463148672-371912004-1001
 ```
 
-![Account SID recovered from Event 4624](screenshots/05-user-sid-evidence.png)
+<img src="screenshots/05-user-sid-evidence.png" alt="Account SID recovered from Event 4624" width="660">
 
-Using that SID, I searched for firewall rule creation events and narrowed the results to the incident date.
+The SID was used to filter firewall rule creation events on the incident date.
 
 | Filter | Value |
 | --- | --- |
@@ -120,9 +114,9 @@ Using that SID, I searched for firewall rule creation events and narrowed the re
 
 ![SID-based firewall rule search](screenshots/06-firewall-rule-search.png)
 
-This isolated a single firewall rule creation event at **14:44:43.415** (record **1120**). Opening its original fields revealed the rule configuration.
+The search isolated Event ID 2004 at **14:44:43.415** (record **1120**). The original fields identified the rule configuration.
 
-![Firewall rule name, direction and remote port](screenshots/07-firewall-rule-evidence.png)
+<img src="screenshots/07-firewall-rule-evidence.png" alt="Firewall rule name, direction and remote port" width="660">
 
 | Field | Recorded value |
 | --- | --- |
@@ -132,7 +126,7 @@ This isolated a single firewall rule creation event at **14:44:43.415** (record 
 | RemotePorts | `4444` |
 | Active | `1` |
 
-The rule name and destination port are suspicious in context. However, the creation of the rule does not prove that command-and-control traffic occurred.
+The rule suggests potential C2 activity; an actual connection was not established.
 
 **Task 2 answer:** `Metasploit C2 Bypass`
 
@@ -144,7 +138,7 @@ The rule name and destination port are suspicious in context. However, the creat
 
 **Investigative approach**
 
-To locate changes to Windows auditing, I filtered the Security log for Event ID 4719.
+Audit policy changes were identified by filtering the Security log for Event ID 4719.
 
 | Filter | Value |
 | --- | --- |
@@ -153,9 +147,9 @@ To locate changes to Windows auditing, I filtered the Security log for Event ID 
 
 ![Audit policy modification search](screenshots/08-audit-policy-search.png)
 
-The search returned one event at **14:50:03.721** (record **13102**). Its original fields contained a numeric subcategory identifier and a GUID instead of a descriptive subcategory name.
+The search returned one event at **14:50:03.721** (record **13102**). The original fields recorded the subcategory ID and GUID.
 
-![Original audit policy fields](screenshots/09-audit-policy-evidence.png)
+<img src="screenshots/09-audit-policy-evidence.png" alt="Original audit policy fields" width="660">
 
 | Field | Recorded value |
 | --- | --- |
@@ -164,9 +158,9 @@ The search returned one event at **14:50:03.721** (record **13102**). Its origin
 | SubcategoryGuid | `{0cce9227-69ae-11d9-bed3-505054503030}` |
 | AuditPolicyChanges | `%%8449` |
 
-I used a Windows audit-policy reference lookup to resolve the subcategory GUID. The resulting subcategory was **Other Object Access Events**.
+A Windows audit policy reference lookup resolved the GUID to **Other Object Access Events**.
 
-The event was recorded under SYSTEM, so it establishes a policy modification but does not directly identify CyberJunkie as the person responsible. The exact change represented by the raw AuditPolicyChanges value was not established.
+The change was recorded under SYSTEM. Direct attribution to CyberJunkie and the exact audit setting change remain unverified.
 
 **Answer:** `Other Object Access Events`
 
@@ -180,7 +174,7 @@ The event was recorded under SYSTEM, so it establishes a policy modification but
 
 **Investigative approach**
 
-I searched across relevant event IDs for potential persistence activity associated with the user, rather than limiting the initial search to scheduled tasks alone.
+Potential persistence activity was investigated using the following account and event ID filters:
 
 | Filter | Value |
 | --- | --- |
@@ -190,11 +184,9 @@ I searched across relevant event IDs for potential persistence activity associat
 
 ![Persistence-related event search](screenshots/10-persistence-search.png)
 
-The results contained a scheduled task creation event (Event ID 4698) at **14:51:21.481** (Security record **13103**).
+Event ID 4698 at **14:51:21.481** (Security record **13103**) identified the scheduled task name, subject account, and logon ID.
 
-Opening the original fields revealed the task name, subject account, and logon ID.
-
-![Scheduled task original fields](screenshots/11-scheduled-task-details.png)
+<img src="screenshots/11-scheduled-task-details.png" alt="Scheduled task original fields" width="660">
 
 | Field | Value |
 | --- | --- |
@@ -204,9 +196,9 @@ Opening the original fields revealed the task name, subject account, and logon I
 
 The logon ID matched the successful interactive logon from Task 1, connecting the scheduled task creation to that logon session.
 
-To identify the scheduled file and its arguments, I opened the **Original XML** tab and inspected the action defined in the embedded TaskContent XML.
+The scheduled action and its arguments were identified by examining the embedded TaskContent in the **Original XML** tab.
 
-![Scheduled task action in original XML](screenshots/12-scheduled-task-xml.png)
+<img src="screenshots/12-scheduled-task-xml.png" alt="Scheduled task action in original XML" width="660">
 
 The XML recorded the following command and arguments:
 
@@ -215,7 +207,7 @@ The XML recorded the following command and arguments:
 <Arguments>-A cyberjunkie@hackthebox.eu</Arguments>
 ```
 
-The task's creation and configuration are confirmed. This evidence does not establish whether it executed successfully or whether the script was malicious.
+Task creation was confirmed; execution and malicious intent were not established.
 
 **Task 5 answer:** `HTB-AUTOMATION`
 
@@ -231,7 +223,7 @@ The task's creation and configuration are confirmed. This evidence does not esta
 
 **Investigative approach**
 
-To find Microsoft Defender detections during the incident, I filtered for its threat detection event ID and narrowed the search to March 27.
+Microsoft Defender threat detections were identified using Event ID 1116 and the incident date.
 
 | Filter | Value |
 | --- | --- |
@@ -246,15 +238,13 @@ The results contained two detections at **14:42:34** (Defender records **440** a
 - `HackTool:MSIL/SharpHound!MSR`
 - `HackTool:PowerShell/SharpHound.B`
 
-I reviewed the original threat name and severity fields rather than relying solely on EvTrace's displayed event label.
+<img src="screenshots/14-sharphound-detection-evidence.png" alt="SharpHound threat name and severity" width="660">
 
-![SharpHound threat name and severity](screenshots/14-sharphound-detection-evidence.png)
+The original `Path` field identified the ZIP archive in the account's Downloads directory and the executable contained within it.
 
-To locate the source file, I inspected the `Path` field in the detection record. The field identified an archive in the CyberJunkie Downloads directory and the executable contained within it.
+<img src="screenshots/15-sharphound-file-path.png" alt="Defender detection path" width="660">
 
-![Defender detection path](screenshots/15-sharphound-file-path.png)
-
-Both detections concerned material in the same ZIP archive. The recorded execution status was unknown, so the presence of SharpHound does not prove that it was successfully run or used to collect Active Directory information.
+Both detections referenced the same archive. SharpHound execution and Active Directory enumeration remain unconfirmed.
 
 **Task 8 answer:** `Sharphound`
 
@@ -266,19 +256,19 @@ Both detections concerned material in the same ZIP archive. The recorded executi
 
 **Investigative approach**
 
-Instead of starting another broad search, I opened the SharpHound detection in EvTrace's **Trace** view to examine events occurring around the detection.
+The SharpHound detection was opened in **Trace** to identify nearby Defender remediation events.
 
 ![Tracing the SharpHound detection](screenshots/16-defender-event-trace.png)
 
-The view surfaced another Event 1116 and two Event 1117 records within the same short time window. These were presented as time-based matches, so I manually compared their original fields and detection ID rather than assuming that temporal proximity proved a connection.
+The Trace view surfaced two Event ID 1117 records. Their original fields and detection ID were compared with the detection event to validate the relationship.
 
 The Event 1117 records (443 and 444) occurred at **14:42:48**, around 14 seconds after detection.
 
-![Defender quarantine action](screenshots/17-defender-quarantine-action.png)
+<img src="screenshots/17-defender-quarantine-action.png" alt="Defender quarantine action" width="660">
 
-The `Action Name` field recorded **Quarantine**. I also checked the error code in both remediation records.
+The `Action Name` field recorded **Quarantine**. Both remediation records contained the same error code.
 
-![Defender remediation error code](screenshots/18-defender-remediation-error.png)
+<img src="screenshots/18-defender-remediation-error.png" alt="Defender remediation error code" width="660">
 
 | Field | Value |
 | --- | --- |
@@ -286,7 +276,7 @@ The `Action Name` field recorded **Quarantine**. I also checked the error code i
 | Action ID | `2` |
 | Error Code | `0x80508023` |
 
-The error description indicated the threat could not be found. Therefore, quarantine was the recorded action, but successful remediation was not confirmed.
+The error indicates that the threat could not be found. Successful quarantine was not confirmed.
 
 **Answer:** `Quarantine`
 
@@ -296,7 +286,7 @@ The error description indicated the threat could not be found. Therefore, quaran
 
 **Investigative approach**
 
-I searched for PowerShell module logging and script block logging events within the incident date.
+PowerShell module and script block logging events were filtered by the incident date.
 
 | Filter | Value |
 | --- | --- |
@@ -304,13 +294,13 @@ I searched for PowerShell module logging and script block logging events within 
 | From | `2023-03-27` |
 | File | All files |
 
-An initial username search was too restrictive for locating the desired script block. Removing the keyword while retaining the event ID and date filters returned 14 relevant events.
+The search returned 14 events.
 
 ![PowerShell module and script block search](screenshots/19-powershell-activity-search.png)
 
-I focused on Event ID 4104, because the `ScriptBlockText` field records PowerShell script block content. Among the results was a command referencing the same script identified in the scheduled task.
+Event ID 4104 was examined for its `ScriptBlockText` field, revealing a command referencing the script from Tasks 5–7.
 
-![Original PowerShell script block](screenshots/20-powershell-command-evidence.png)
+<img src="screenshots/20-powershell-command-evidence.png" alt="Original PowerShell script block" width="660">
 
 The command appeared at **14:58:33.364** (PowerShell record **571**).
 
@@ -320,7 +310,7 @@ The command appeared at **14:58:33.364** (PowerShell record **571**).
 Get-FileHash -Algorithm md5 .\Desktop\Automation-HTB.ps1
 ```
 
-The command requests an MD5 hash of the scheduled PowerShell script. It does not prove that Automation-HTB.ps1 itself was executed, nor does the record show the resulting hash.
+This command requests the file's MD5 hash, not execution of the script. The resulting hash was not recorded in this event.
 
 ### Task 12 — Determine which event log was cleared
 
@@ -328,27 +318,25 @@ The command requests an MD5 hash of the scheduled PowerShell script. It does not
 
 **Investigative approach**
 
-I returned to EvTrace's native investigative leads and selected the log clearing lead.
+The log clearing lead in EvTrace was selected to identify event log clearing activity.
 
 ![Native log clearing lead](screenshots/21-log-clearing-lead.png)
 
-Using **Show in Explorer**, I reviewed the underlying log clearing records across the indexed evidence, including Event IDs 1102 and 104.
+**Show in Explorer** displayed the underlying log clearing records, including Event IDs 1102 and 104.
 
 ![Cross-log clearing events](screenshots/22-log-clearing-correlation.png)
 
-The results included historical Sysmon log clearing events, the Security audit log clearing event, and a later firewall log clearing event.
+Event ID 1102 at **14:36:45.307** (Security record **13020**) also confirmed that CyberJunkie cleared the Security log, limiting earlier visibility.
 
-The Security log clearing at **14:36:45.307** (Event ID 1102, Security record **13020**) was a relevant finding in its own right. It was attributed to CyberJunkie and explained why earlier Security events were unavailable.
+<img src="screenshots/23-security-log-clearing-evidence.png" alt="Security audit log clearing" width="660">
 
-![Security audit log clearing](screenshots/23-security-log-clearing-evidence.png)
+Event ID 104 at **15:01:56.515** (System record **2186**) identified the Windows Firewall log clearing.
 
-However, it was not the expected answer to this Sherlock question. I inspected the later Event ID 104 at **15:01:56.515** (System record **2186**).
-
-![Original firewall log clearing fields](screenshots/24-firewall-log-clearing-evidence.png)
+<img src="screenshots/24-firewall-log-clearing-evidence.png" alt="Original firewall log clearing fields" width="660">
 
 The `UserData/LogFileCleared/Channel` field identified the cleared event channel, and the username field identified CyberJunkie.
 
-The firewall log was cleared approximately 17 minutes after the suspicious firewall rule was created. This is consistent with possible defense evasion; the user's motive is not established by the event alone.
+The firewall log was cleared approximately 17 minutes after the rule creation, consistent with possible defense evasion.
 
 **Answer:** `Microsoft-Windows-Windows Firewall With Advanced Security/Firewall`
 
@@ -387,22 +375,9 @@ The findings confirm the recorded events, not a fully reconstructed compromise. 
 - Recover and review the scheduled PowerShell script.
 - Examine additional endpoint and network telemetry for potential C2 activity.
 
-## EvTrace — Practical Tool Validation
+## Investigation Tooling
 
-This investigation demonstrates using EvTrace to move from a folder of raw EVTX files to a documented forensic investigation.
-
-The workflow exercised:
-
-- Multi-file EVTX ingestion and SHA-256 evidence hashing.
-- Native lead generation and cross-log search.
-- Filtering by event ID, date, username, SID, and logon ID.
-- Inspection of original event fields and XML.
-- Event tracing, analyst-confirmed findings, and telemetry gap identification.
-- Automated report generation with evidence references and a chronological timeline.
-
-EvTrace was the primary event analysis tool. Interpretation and validation of the evidence were performed manually, supported by reference lookups and AI guidance. Hayabusa was not used for this case.
-
-The value demonstrated here is a consolidated workflow for offline Windows log investigations; no formal time-savings benchmark was performed.
+EvTrace 1.0.0 was used for offline EVTX ingestion, event filtering, evidence correlation, and report generation. Findings were validated against original event data with reference lookups and AI guidance. Hayabusa was not used.
 
 ### Incident Report
 
@@ -410,12 +385,12 @@ The value demonstrated here is a consolidated workflow for offline Windows log i
 
 The report includes the nine analyst-confirmed findings, a chronological timeline, original event references, evidence limitations, follow-up recommendations, and SHA-256 hashes of all five evidence files. EvTrace generated the report from the investigation records; finding statuses were assigned by the analyst.
 
-![Generated incident report](screenshots/26-generated-report.png)
+<img src="screenshots/26-generated-report.png" alt="Generated incident report" width="720">
 
 ## Outcome
 
 All 12 LogJammer Sherlock tasks were successfully completed on December 25, 2026. Nine observed findings were documented in EvTrace, along with evidence limitations and recommended follow-up actions.
 
-![LogJammer completion](screenshots/27-sherlock-completion.png)
+<img src="screenshots/27-sherlock-completion.png" alt="LogJammer completion" width="720">
 
 This investigation uses a retired training scenario, not a live production incident. The repository documents analytical work and selected evidence screenshots rather than redistributing the original challenge EVTX files.
