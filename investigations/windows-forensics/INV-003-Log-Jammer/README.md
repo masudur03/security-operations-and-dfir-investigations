@@ -6,7 +6,7 @@ This investigation examines suspicious activity on a Windows workstation using f
 
 The objective was to reconstruct the available activity, correlate events across multiple log sources, and document evidence of potential discovery, firewall modification, scheduled task creation, and log clearing.
 
-The investigation was conducted using **EvTrace**, a Windows event log investigation tool developed by Masudur Rahman with AI assistance.
+The investigation was conducted using **[EvTrace](https://github.com/masudur03/EvTrace)**, a Windows event log investigation tool I developed with AI assistance.
 
 ![EvTrace investigation findings](screenshots/25-investigation-findings.png)
 
