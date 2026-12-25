@@ -58,12 +58,13 @@ All event timestamps below are in UTC on March 27, 2023 unless otherwise stated.
 
 **Investigative approach**
 
-Authentication events associated with CyberJunkie were identified using the following Explorer filters:
+Authentication events were identified in Explorer using EvTrace’s **Authentication** event ID preset, combined with the CyberJunkie username.
 
 | Filter | Value |
 | --- | --- |
 | Search | `cyberjunkie` |
 | Search field | All fields |
+| Event ID preset | Authentication |
 | Event IDs | `4624, 4625, 4648, 4672` |
 | File | All files |
 
@@ -174,11 +175,12 @@ The change was recorded under SYSTEM. Direct attribution to CyberJunkie and the 
 
 **Investigative approach**
 
-Potential persistence activity was investigated using the following account and event ID filters:
+Potential persistence activity was investigated using EvTrace’s **Persistence** event ID preset and the CyberJunkie username.
 
 | Filter | Value |
 | --- | --- |
 | Search | `cyberjunkie` |
+| Event ID preset | Persistence |
 | Event IDs | `12, 13, 14, 4697, 4698, 7045` |
 | File | All files |
 
