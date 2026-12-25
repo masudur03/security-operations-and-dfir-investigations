@@ -4,7 +4,7 @@
 
 This repository showcases my hands-on security operations, digital forensics, and incident response (DFIR) investigations conducted through Hack The Box Sherlocks.
 
-The portfolio covers network and Windows endpoint forensics, with an emphasis on evidence correlation, incident timeline reconstruction, and actionable security findings. Investigations use established forensic tools and methodologies, alongside selected demonstrations of tools I have developed.
+The portfolio covers network and Windows endpoint forensics, with an emphasis on evidence correlation, incident timeline reconstruction, and actionable security findings. Each investigation applies forensic analysis and investigative methodologies to document evidence-supported findings.
 
 ## Investigation Portfolio
 
@@ -13,10 +13,6 @@ The portfolio covers network and Windows endpoint forensics, with an emphasis on
 | INV-001 | [Meerkat](investigations/network-forensics/INV-001-meerkat/README.md) | Web Application Compromise & SSH Persistence | Completed |
 | INV-002 | [Knock Knock](investigations/network-forensics/INV-002-knock-knock/README.md) | Network Forensics, Credential Exposure & Ransomware Investigation | Completed |
 | INV-003 | [LogJammer](investigations/windows-forensics/INV-003-Log-Jammer/README.md) | Windows Event Log Forensics, Defense Evasion & Evidence Correlation | Completed |
-
-### Tool Demonstration — EvTrace
-
-The LogJammer investigation demonstrates EvTrace, a Windows event log investigation tool I developed with AI-assisted development. The case involved analyzing 4,252 events across five EVTX files, correlating activity across logs, documenting nine event-level findings, and generating an evidence-supported incident report. Other investigations in this portfolio demonstrate established forensic workflows.
 
 ## Technical Competencies
 
@@ -38,7 +34,7 @@ The LogJammer investigation demonstrates EvTrace, a Windows event log investigat
 | Category | Tools |
 |---|---|
 | Network Forensics | Wireshark, TShark |
-| Windows Forensics | EvTrace (self-developed, AI-assisted) |
+| Windows Forensics | EvTrace |
 | Artifact Analysis | Linux command-line utilities |
 | OSINT | GitHub, Git commit history |
 | Threat Analysis | MITRE ATT&CK |
